@@ -6,6 +6,9 @@ out
 dist
 *.tgz
 
+# collaborative document snapshots
+docs
+
 # code coverage
 coverage
 *.lcov
