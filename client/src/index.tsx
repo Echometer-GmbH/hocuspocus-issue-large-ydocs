@@ -1,9 +1,9 @@
-import { mkdir, readFile, writeFile } from "fs/promises";
 import { serve } from "bun";
 import { join } from "path";
 import { Database } from "@hocuspocus/extension-database";
 import { Server } from "@hocuspocus/server";
 import index from "./index.html";
+import { createStorage } from "./storage";
 
 const server = serve({
   routes: {
@@ -31,28 +31,17 @@ const globalScope = globalThis as GlobalWithHocuspocus;
 
 if (!globalScope.__hocuspocusServer) {
   const startHocuspocus = async () => {
-    await mkdir(docsDir, { recursive: true });
+    const storage = await createStorage({ docsDir });
 
     const hocuspocus = new Server({
       port: 1234,
       extensions: [
         new Database({
           async fetch({ documentName }) {
-            const filePath = join(docsDir, `${documentName}.bin`);
-
-            try {
-              const contents = await readFile(filePath);
-              return contents;
-            } catch (error) {
-              if ((error as { code?: string }).code === "ENOENT") {
-                return null;
-              }
-              throw error;
-            }
+            return storage.fetch(documentName);
           },
           async store({ documentName, state }) {
-            const filePath = join(docsDir, `${documentName}.bin`);
-            await writeFile(filePath, state);
+            await storage.store(documentName, state);
           },
         }),
       ],

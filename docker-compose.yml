@@ -1,0 +1,64 @@
+version: "3.8"
+
+services:
+  minio:
+    image: quay.io/minio/minio
+    command: server /data --console-address ":9001"
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web console
+    environment:
+      MINIO_ROOT_USER: minio            # admin login for console
+      MINIO_ROOT_PASSWORD: minio123
+    volumes:
+      - ./minio-data:/data
+    restart: unless-stopped
+
+  minio-init:
+    image: minio/mc
+    depends_on:
+      - minio
+    entrypoint: /bin/sh
+    command: |
+      -c '
+      set -e
+
+      # Wait for MinIO to accept connections
+      until mc alias set local http://minio:9000 minio minio123 >/dev/null 2>&1; do
+        echo "Waiting for MinIO..."
+        sleep 2
+      done
+
+      # 1) Create bucket (idempotent)
+      mc mb --ignore-existing local/my-bucket
+
+      # 2) Create app user (idempotent)
+      if ! mc admin user info local app >/dev/null 2>&1; then
+        mc admin user add local app appsecret
+      fi
+
+      # 3) Create/attach scoped RW policy to that bucket
+      cat >/tmp/policy.json <<'"'"'JSON'"'"'
+      {
+        "Version": "2012-10-17",
+        "Statement": [
+          {
+            "Effect": "Allow",
+            "Action": ["s3:ListBucket"],
+            "Resource": ["arn:aws:s3:::my-bucket"]
+          },
+          {
+            "Effect": "Allow",
+            "Action": ["s3:GetObject","s3:PutObject","s3:DeleteObject"],
+            "Resource": ["arn:aws:s3:::my-bucket/*"]
+          }
+        ]
+      }
+      JSON
+
+      mc admin policy create local my-bucket-rw /tmp/policy.json || true
+      mc admin policy attach local my-bucket-rw --user app
+
+      echo "MinIO init complete."
+      '
+    restart: "no"

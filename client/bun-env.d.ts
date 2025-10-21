@@ -15,3 +15,21 @@ declare module "*.module.css" {
   const classes: { readonly [key: string]: string };
   export = classes;
 }
+
+declare namespace Bun {
+  interface S3ClientOptions {
+    bucket: string;
+    region: string;
+    endpoint?: string;
+    accessKeyId?: string;
+    secretAccessKey?: string;
+    sessionToken?: string;
+  }
+
+  class S3Client {
+    constructor(options: S3ClientOptions);
+    write(key: string, data: string | ArrayBuffer | ArrayBufferView | Blob): Promise<void>;
+    exists(key: string): Promise<boolean>;
+    file(key: string): Blob;
+  }
+}
